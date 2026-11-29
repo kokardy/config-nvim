@@ -10,6 +10,11 @@ GET https://sample.json-format.com/api/download?url=https%3A%2F%2Ffiles.jsons.li
 
 GET https://postman-echo.com/get?foo1=bar1&foo2=bar2&client_id={{client_id}}&name={{name}} HTTP/1.1
 ### #postman-echo-get-insecure
+# NOTE: IPアドレス直指定ではTLSハンドシェイク時にSNIが送信されないため、
+# Cloudflare等が証明書を選択できず sslv3 alert handshake failure (curl exit 35) になる。
+# HostヘッダはHTTPレイヤーのためSNIには使われず、--insecure (@cfg.insecure = true) でも回避できない。
+# - 特定IPへSNI付きで接続する場合: URLにホスト名を指定し `@cfg.raw = --resolve,postman-echo.com:443:162.159.142.41` を併用する
+# - @cfg.insecure = true 単体の確認: 自己署名証明書を返すホスト名URL（例: https://self-signed.badssl.com/）を使用する
 
 @cfg.insecure = true
 
