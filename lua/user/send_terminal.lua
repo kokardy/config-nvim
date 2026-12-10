@@ -173,6 +173,19 @@ local REMOTE_KEY_SEQUENCES = {
   { "9", "9" },
 }
 
+local REMOTE_SCROLL_ACTIONS = {
+  { "<C-u>", "<C-u>" },      -- 半画面上スクロール
+  { "<C-d>", "<C-d>" },      -- 半画面下スクロール
+  { "<C-b>", "<C-b>" },      -- 1画面上スクロール
+  { "<PageUp>", "<C-b>" },   -- 1画面上スクロール
+  { "<C-f>", "<C-f>" },      -- 1画面下スクロール
+  { "<PageDown>", "<C-f>" }, -- 1画面下スクロール
+  { "<C-y>", "<C-y>" },      -- 1行上スクロール
+  { "<C-e>", "<C-e>" },      -- 1行下スクロール
+  { "G", "Gzb" },            -- 最下段へ移動（カーソルが既に最終行でも最下段表示に揃える）
+  { "gg", "gg" },            -- 最上段へ移動
+}
+
 local REMOTE_NOP_KEYS = {
   "i", "I", "a", "A", "o", "O",
   "c", "C", "d", "D", "x", "X",
@@ -224,6 +237,15 @@ local function close_remote(restore_focus)
   end
 end
 
+local function find_target_win(buf)
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf then
+      return win
+    end
+  end
+  return nil
+end
+
 local function send_remote_key(seq)
   if not remote_state then
     return
@@ -234,6 +256,26 @@ local function send_remote_key(seq)
   end
 end
 
+local function scroll_remote_target(normal_cmd)
+  if not remote_state then
+    return
+  end
+  if not vim.api.nvim_buf_is_valid(remote_state.target_buf) then
+    close_remote(true)
+    vim.notify("送信先ターミナルが終了しました", vim.log.levels.WARN)
+    return
+  end
+  local target_win = find_target_win(remote_state.target_buf)
+  if not target_win then
+    vim.notify("送信先ターミナルのウィンドウが表示されていません", vim.log.levels.WARN)
+    return
+  end
+  local keys = vim.api.nvim_replace_termcodes(normal_cmd, true, false, true)
+  pcall(vim.api.nvim_win_call, target_win, function()
+    vim.cmd.normal({ args = { keys }, bang = true })
+  end)
+end
+
 local function setup_remote_keymaps(guide_buf)
   local kopts = { buffer = guide_buf, nowait = true, silent = true }
 
@@ -241,6 +283,13 @@ local function setup_remote_keymaps(guide_buf)
     local lhs, seq = mapping[1], mapping[2]
     vim.keymap.set("n", lhs, function()
       send_remote_key(seq)
+    end, kopts)
+  end
+
+  for _, mapping in ipairs(REMOTE_SCROLL_ACTIONS) do
+    local lhs, cmd = mapping[1], mapping[2]
+    vim.keymap.set("n", lhs, function()
+      scroll_remote_target(cmd)
     end, kopts)
   end
 
@@ -296,6 +345,7 @@ open_remote = function(target_buf, prev_win)
   local lines = {
     string.format(" Target: [%d] %s", target_buf, short_terminal_name(target_buf)),
     " hjkl/矢印:移動  Enter:決定  Space:選択  1-9:番号",
+    " C-u/d:半画面  C-b/f:全画面  C-y/e:1行  G/gg:最下/上",
     " Tab/S-Tab:切替  e:Esc  C-c:中断  s:送信先  q/Esc:終了",
   }
 
@@ -384,5 +434,5 @@ vim.keymap.set("x", "<Leader>S", function()
   send_selection({ submit = true })
 end, { desc = "Send selection to AI terminal and submit" })
 
--- リモコンモード（表示中のターミナルへ矢印・Enter 等を送信）
+-- リモコンモード（表示中のターミナルへ矢印・Enter 等を送信・スクロール操作）
 vim.keymap.set("n", "<Leader>tr", start_remote, { desc = "Terminal Remote Control" })
